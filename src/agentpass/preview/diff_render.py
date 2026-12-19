@@ -22,6 +22,21 @@ DEFAULT_MAX_LINES = 400
 DEFAULT_MAX_DIFF_CHARS = 40_000
 MESSAGE_LIMIT = 5000
 _DEFAULT_BRANCHES = ("main", "master")
+MARKDOWN_SUFFIXES = (".md", ".markdown", ".mdx")
+
+
+def is_markdown_path(path: str) -> bool:
+    return path.lower().endswith(MARKDOWN_SUFFIXES)
+
+
+def formatted_section(path: str, text: str | None, max_chars: int) -> Section | None:
+    """The new content of a Markdown file as a ``markdown`` section, capped and labelled."""
+    if text is None or not is_markdown_path(path) or not text.strip():
+        return None
+    shown = escape_unsafe(text)
+    if len(shown) > max_chars:
+        shown = shown[:max_chars] + "\n\n… (rest not shown)"
+    return Section("markdown", "Formatted file", shown)
 
 
 def _decode(data: str) -> bytes | None:
@@ -208,6 +223,10 @@ def render_diff(
         warnings.append("Diff not shown (current file too large)")
     elif mode == "new" and new_text is None:
         warnings.append("Binary content: no diff shown")
+    if diff_shown:
+        formatted = formatted_section(path, new_text, max_diff_chars)
+        if formatted is not None:
+            sections.append(formatted)
     if mode == "identical":
         warnings.append("The new content is identical to the current file: no change")
     if not diff_shown and not identical:

@@ -81,7 +81,7 @@ tools:
 Rules:
 
 - `renderer: template` (default when `fields` is given) is pure data: `lookups` plus `fields`, with `{arg}` and `{lookup_id.json.path}` substitution. Substitution output is always a plain string, capped at `max_chars` (default 2000 per field). No expressions, no conditionals, no code.
-- `renderer: <name>` selects a built-in (`email`, `diff`, `entity_state`, `resource_summary`, `automation`). A built-in takes its own parameters under the same block.
+- `renderer: <name>` selects a built-in (`email`, `diff`, `entity_state`, `resource_summary`, `automation`, `commit_files`). A built-in takes its own parameters under the same block.
 - `lookups` are **GET-only**, run through the same service client as normal calls (same credentials, same SSRF-safe URL building, same response size cap). `config.py` rejects any lookup whose method is not GET/HEAD at load time. `check-config` lints that every `{placeholder}` refers to a declared arg or lookup id.
 - A lookup is made **by the service named by the tool**. A preview cannot call another service, and the URL host cannot come from an arg.
 - `warnings:` is an optional list of `{when: <simple comparison>, text: ...}` using a tiny fixed comparison set (`equals`, `in`, `not_in`, `endswith_not`); anything richer belongs in a built-in renderer.
@@ -98,6 +98,7 @@ Tools without a `preview:` block show the current raw-args view. `check-config -
 | `entity_state` | entity id + service call | device kv, current state, effect line |
 | `resource_summary` | one or more GETs | kv table of selected fields, counts |
 | `automation` | current automation (lookup), new definition (args) | kv facts, list of calls, YAML diff, warnings |
+| `commit_files` | base commit, its tree, branch tip, repo, current blobs (lookups), new files (args) | kv facts, commit message, files table, per-file diffs and formatted Markdown, warnings |
 
 Each renderer is a pure function `(args, lookup_results) -> Preview` and is unit-testable without network.
 

@@ -227,7 +227,7 @@ tools:
         - { label: "Repository", value: "{owner}/{repo}" }
         - { label: "Title", value: "{title}" }
         - { label: "Labels", value: "{labels}" }
-        - { label: "Body", value: "{body}" }
+        - { label: "Body", value: "{body}", format: markdown }
     request:
       method: POST
       path: "/repos/{owner}/{repo}/issues"
@@ -255,7 +255,7 @@ tools:
       fields:
         - { label: "Repository", value: "{owner}/{repo}" }
         - { label: "On", value: "#{number} {issue.title} ({issue.state})" }
-        - { label: "Comment", value: "{body}" }
+        - { label: "Comment", value: "{body}", format: markdown }
     request:
       method: POST
       path: "/repos/{owner}/{repo}/issues/{number}/comments"
@@ -290,7 +290,7 @@ tools:
         - { label: "Draft", value: "{draft}" }
         - { label: "Commits ahead", value: "{compare.ahead_by}" }
         - { label: "Changed files", value: "{compare.files.0.filename} and others (first listed)" }
-        - { label: "Body", value: "{body}" }
+        - { label: "Body", value: "{body}", format: markdown }
       warnings:
         - { when: { value: "{compare.ahead_by}", equals: "0" }, text: "The head branch has no commits ahead of the base" }
     request:
@@ -392,6 +392,38 @@ tools:
     risk: medium
     remember_resource: *repo_resource
 
+  gh_commit_files:
+    description: >-
+      Add, change and delete several files on a branch in one commit, with one approval. Prefer
+      this to gh_put_contents for more than one file. First read the branch tip with
+      gh_get_branch and pass its commit sha as base_sha: the commit is made on top of it and the
+      branch moves only if it still points there ("branch moved since approval" otherwise).
+      files: up to 300 entries, each {path, content} with content the base64 of the whole new
+      file, or {path, delete: true}. The whole request must stay under 1 MiB; split larger
+      changes into several commits. Result: commit_sha, html_url and counts of added, changed,
+      deleted and unchanged files.
+    signature: "{owner}/{repo}, {branch}"
+    args:
+      owner: *owner
+      repo: *repo
+      branch: *branch
+      base_sha:
+        { type: string, required: true, validate: "[0-9a-f]{40}|[0-9a-f]{64}", signature: false, description: "Commit sha of the branch tip, from gh_get_branch" }
+      message: { type: text, required: true, max_length: 4096, signature: false, description: "Commit message" }
+      files:
+        type: array
+        required: true
+        max_items: 300
+        signature: false
+        items: { type: object }
+        description: "Each {path, content: base64 of the new file} or {path, delete: true}"
+    preview:
+      renderer: commit_files
+    builtin: github_commit_files
+    audit: { redact_args: [files], store_result: truncated }
+    risk: medium
+    remember_resource: *repo_resource
+
   gh_update_issue:
     description: "Change an issue: title, body, state (with state_reason) or labels"
     signature: "{owner}/{repo}, {number}"
@@ -422,8 +454,8 @@ tools:
         - { label: "Reason", value: "{state_reason}" }
         - { label: "Labels now", value: "{current.labels}" }
         - { label: "New labels (replace all)", value: "{labels}" }
-        - { label: "Body now", value: "{current.body}" }
-        - { label: "New body", value: "{body}" }
+        - { label: "Body now", value: "{current.body}", format: markdown }
+        - { label: "New body", value: "{body}", format: markdown }
     request:
       method: PATCH
       path: "/repos/{owner}/{repo}/issues/{number}"
@@ -458,8 +490,8 @@ tools:
         - { label: "New title", value: "{title}" }
         - { label: "New state", value: "{state}" }
         - { label: "New base branch", value: "{base}" }
-        - { label: "Body now", value: "{current.body}" }
-        - { label: "New body", value: "{body}" }
+        - { label: "Body now", value: "{current.body}", format: markdown }
+        - { label: "New body", value: "{body}", format: markdown }
     request:
       method: PATCH
       path: "/repos/{owner}/{repo}/pulls/{number}"

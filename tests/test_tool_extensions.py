@@ -770,6 +770,16 @@ GH_CASES = {
             "gh_put_contents",
             {**REPO, "branch": "feat/x", "path": "a.md", "message": "m", "content": "eA=="},
         ),
+        (
+            "gh_commit_files",
+            {
+                **REPO,
+                "branch": "feat/x",
+                "base_sha": "a" * 40,
+                "message": "m",
+                "files": [{"path": "a.md", "content": "eA=="}],
+            },
+        ),
         ("gh_update_issue", {**REPO, "number": 1, "state": "closed"}),
         ("gh_update_pull", {**REPO, "number": 2, "title": "t"}),
         ("gh_merge_pull_request", {**REPO, "number": 2, "sha": "b" * 40}),
@@ -838,6 +848,9 @@ def test_github_args_rejected(gh_registry, tool, args):
 
 def test_no_generic_github_tool(gh_registry):
     for tool in gh_registry[0].all_tools():
+        if tool.builtin is not None:  # fixed API calls in code, not a path the agent shapes
+            assert tool.builtin == "github_commit_files" and "path" not in tool.args
+            continue
         assert "/repos/{owner}/{repo}" in tool.request.path or tool.request.path == "/user/repos"
         assert not any(a in ("url", "endpoint", "method") for a in tool.args)
         if "path" in tool.args:  # only a file path inside the repo, under /contents/

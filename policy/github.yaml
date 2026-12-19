@@ -15,6 +15,12 @@ defaults:
   - pattern: "gh_put_contents(*, master)"
     action: deny
     description: "Writes to master need an explicit rule for that repository"
+  - pattern: "gh_commit_files(*, main)"
+    action: deny
+    description: "Commits to main need an explicit rule for that repository"
+  - pattern: "gh_commit_files(*, master)"
+    action: deny
+    description: "Commits to master need an explicit rule for that repository"
   - pattern: "gh_create_branch(*, main)"
     action: deny
     description: "Creating a branch called main needs an explicit rule"

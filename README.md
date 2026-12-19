@@ -407,12 +407,13 @@ A tool can declare a `preview:` block so the approver sees what the call will do
 | `entity_state` | `ha_call_service`, `ha_fire_event` | Device, current state, effect |
 | `resource_summary` | `gh_delete_repo` | What is removed, repository facts, typed confirmation of the repo name |
 | `email` | `gmail_send_message` | Headers, text body, links, attachment list, header warnings. HTML mail is shown as converted text and nothing remote is fetched |
-| `diff` | `gh_put_contents` | New file or unified diff, commit message, base sha check, default branch warning. Binary and oversized files show sizes and hashes |
+| `diff` | `gh_put_contents` | New file or unified diff, commit message, base sha check, default branch warning. Binary and oversized files show sizes and hashes. Markdown files are also shown formatted |
+| `commit_files` | `gh_commit_files` | Every file as new, changed, deleted or unchanged with line counts, diffs of the first 20, Markdown formatted, warnings for a moved branch, the default branch, CI and dependency paths |
 | `automation` | `ha_set_automation_config`, `ha_delete_automation_config` | The automation as YAML, diffed against the current one, every service it calls, and a warning for lock, alarm and cover calls that would need a passkey if made directly |
 
 Every tool gets an optional `agent_note` property: a short "why I need this" shown to the approver in a box marked as unverified agent text. Agents should fill it in for calls that may need a passkey approval. It is not signed and not used for policy. The audit dashboard lists each request's preview title, status and digest plus the agent note.
 
-`agentpass check-config` warns about a `risk: high` tool without a `preview:` block. The format is documented in `config.example.yaml`. Writes to `main` or `master` through `gh_put_contents` and `gh_create_branch` are denied by default in `policy/github.yaml` unless an agent rule allows that repository.
+`agentpass check-config` warns about a `risk: high` tool without a `preview:` block. The format is documented in `config.example.yaml`. Writes to `main` or `master` through `gh_put_contents`, `gh_commit_files` and `gh_create_branch` are denied by default in `policy/github.yaml` unless an agent rule allows that repository.
 
 ### Offline validation
 

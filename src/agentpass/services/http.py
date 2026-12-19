@@ -22,6 +22,9 @@ from agentpass.services.base import ServiceHandler, ServiceUnauthorizedError
 
 _REF_RE = re.compile(r"\{(\w+)(?::path)?\}")
 _ABSENT = object()
+BUILTIN_MAX_BYTES = 16 * 1024 * 1024  # a recursive tree of a mid-sized repository
+BUILTIN_TIMEOUT = 60.0
+GITHUB_HEADERS = {"Accept": "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28"}
 
 
 class HTTPServiceError(Exception):
@@ -110,6 +113,8 @@ class GenericHTTPService(ServiceHandler):
         tool = self._tools.get(tool_name)
         if tool is None:
             raise HTTPServiceError(f"Unknown tool: {tool_name}")
+        if tool.builtin is not None:
+            return await self._execute_builtin(tool, args)
         if tool.request is None:
             raise HTTPServiceError(f"Tool {tool_name} has no request definition")
 
@@ -122,6 +127,70 @@ class GenericHTTPService(ServiceHandler):
             raise HTTPServiceError("Service authentication failed") from exc
         except aiohttp.ClientError as exc:
             raise HTTPServiceError(f"Service unreachable: {self._config.name} ({exc})") from exc
+
+    async def _execute_builtin(self, tool: ToolDefinition, args: dict[str, Any]) -> dict[str, Any]:
+        """Run a tool built into the gateway (several API calls) with this service's auth."""
+        from agentpass.github_commit import commit_files  # imports the executor module
+
+        if tool.builtin != "github_commit_files":
+            raise HTTPServiceError(f"Tool {tool.name}: builtin {tool.builtin!r} not available")
+        try:
+            return await commit_files(self.api_call, args)
+        except TokenRefreshError as exc:
+            raise HTTPServiceError("Service authentication failed") from exc
+        except aiohttp.ClientError as exc:
+            raise HTTPServiceError(f"Service unreachable: {self._config.name} ({exc})") from exc
+
+    async def api_call(
+        self,
+        method: str,
+        path: str,
+        body: Any = None,
+        query: dict[str, str] | None = None,
+        *,
+        max_bytes: int = BUILTIN_MAX_BYTES,
+    ) -> tuple[int, Any]:
+        """One JSON call on this service for a built-in tool: ``(status, parsed body)``.
+
+        ``path`` is split on ``/``; each segment is percent-encoded and ``.``/``..`` segments
+        are refused, so a value inside it cannot reach another endpoint. The body of an error
+        is never parsed into the result beyond JSON, and never shown to the agent by callers.
+        """
+        segments = path.split("/")
+        if segments[0] != "" or any(seg in ("", ".", "..") for seg in segments[1:]):
+            raise HTTPServiceError("Invalid API path")
+        url = self._base_url + "/".join(quote(seg, safe="") for seg in segments)
+        session = self._get_session()
+        method_fn = getattr(session, method.lower())
+        for attempt in (0, 1):
+            headers = dict(GITHUB_HEADERS)
+            if self._provider is not None:
+                headers.update(await self._provider.header())
+            async with method_fn(
+                url,
+                json=body,
+                params=query or None,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=BUILTIN_TIMEOUT),
+                allow_redirects=False,
+            ) as resp:
+                if (
+                    resp.status == 401
+                    and attempt == 0
+                    and self._provider is not None
+                    and await self._provider.on_unauthorized(headers)
+                ):
+                    continue
+                if resp.status == 401:
+                    raise HTTPUnauthorizedError("Service authentication failed")
+                raw = await _read_capped(resp.content, max_bytes)
+                if len(raw) > max_bytes:
+                    raise HTTPServiceError("Response too large")
+                try:
+                    return resp.status, json.loads(raw) if raw else {}
+                except ValueError:
+                    return resp.status, None
+        raise HTTPServiceError("Service authentication failed")  # unreachable
 
     async def _execute_request(
         self,
