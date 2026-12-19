@@ -26,7 +26,12 @@ def git_sha(data: bytes) -> str:
 class FakeGitHub:
     """Answers the Git Data API calls one commit makes; records every call."""
 
-    def __init__(self, entries: list[dict[str, Any]] | None = None, ref_status: int = 200):
+    def __init__(
+        self,
+        entries: list[dict[str, Any]] | None = None,
+        ref_status: int = 200,
+        tip: str | None = BASE,
+    ):
         self.entries = (
             entries
             if entries is not None
@@ -38,11 +43,16 @@ class FakeGitHub:
             ]
         )
         self.ref_status = ref_status
+        self.tip = tip
         self.truncated = False
         self.calls: list[tuple[str, str, Any]] = []
 
     async def __call__(self, method: str, path: str, body: Any = None, query=None):
         self.calls.append((method, path, body))
+        if method == "GET" and path == "/repos/o/r/git/ref/heads/feat/x":
+            if self.tip is None:
+                return 404, {"message": "Not Found"}
+            return 200, {"ref": "refs/heads/feat/x", "object": {"sha": self.tip, "type": "commit"}}
         if method == "GET" and path == f"/repos/o/r/git/commits/{BASE}":
             return 200, {"sha": BASE, "tree": {"sha": TREE}}
         if method == "GET" and path == f"/repos/o/r/git/trees/{TREE}":
@@ -200,7 +210,7 @@ async def test_branch_moved_since_approval_is_reported():
 
 
 async def test_unknown_base_commit_is_reported():
-    gh = FakeGitHub()
+    gh = FakeGitHub(tip="f" * 40)
     with pytest.raises(ExecutionError, match="base commit"):
         await commit_files(gh, args([{"path": "n.txt", "content": b64("x")}], base_sha="f" * 40))
 
@@ -313,7 +323,7 @@ async def test_the_github_service_runs_the_builtin_with_its_own_token(github):
         await svc.close()
     assert out["commit_sha"] == "c" * 40 and out["added"] == 1
     assert seen and all(h == "Bearer gw-token" for h in seen)
-    assert [m for m, _, _ in fake.calls] == ["GET", "GET", "POST", "POST", "POST", "PATCH"]
+    assert [m for m, _, _ in fake.calls] == ["GET", "GET", "GET", "POST", "POST", "POST", "PATCH"]
 
 
 async def test_a_branch_with_slashes_is_one_ref_path(github):
@@ -329,3 +339,13 @@ async def test_a_branch_with_slashes_is_one_ref_path(github):
     finally:
         await svc.close()
     assert ("PATCH", "/repos/o/r/git/refs/heads/feat/x") in [(m, p) for m, p, _ in fake.calls]
+
+
+async def test_a_base_that_is_not_the_branch_tip_is_refused_before_anything_is_written():
+    # A base that descends from the tip would fast-forward the branch with commits the
+    # approver never saw; an older base would be refused only by the ref update.
+    for tip in ("f" * 40, None):
+        fake = FakeGitHub(tip=tip)
+        with pytest.raises(ExecutionError, match="branch moved"):
+            await commit_files(fake, args([{"path": "n.txt", "content": b64("x")}]))
+        assert [m for m, _, _ in fake.calls] == ["GET"]

@@ -183,3 +183,9 @@ async def test_the_preview_never_calls_a_write():
     fake = FakeGitHub()
     await build(args([{"path": "a.txt", "content": b64("x")}]), fake)
     assert {path for path, _ in fake.calls} <= {COMMIT, BRANCH, REPO, TREES, BLOB}
+
+
+async def test_an_unreadable_branch_tip_warns_that_the_commit_may_be_refused():
+    fake = FakeGitHub(**{BRANCH: HTTPServiceError("HTTP 404")})
+    p = await build(args([{"path": "a.txt", "content": b64("x")}]), fake)
+    assert any("branch tip could not be read" in w for w in p.warnings)

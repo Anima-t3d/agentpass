@@ -246,6 +246,7 @@ ul,ol{padding:0;list-style:none}
 .md pre{font:400 var(--fs-sm)/1.5 var(--mono);white-space:pre-wrap;background:var(--surface-2);
   border-radius:var(--r-sm);padding:var(--s3);overflow:auto}
 .md pre code{background:none;padding:0}
+.md-lang{font:400 var(--fs-sm)/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;}
 .md hr{border:0;border-top:1px solid var(--border)}
 .md .md-url,.md .md-img{font-family:var(--mono);font-size:var(--fs-sm);color:var(--muted)}
 .md table{border-collapse:collapse;font-size:var(--fs-sm);}
@@ -584,7 +585,8 @@ function mdBlocks(parent, blocks) {
       e = h('p');
       mdInline(e, b.inl);
     } else if (b.t === 'code') {
-      e = h('pre', {tabindex: '0'}, h('code', {text: b.text}));
+      const pre = h('pre', {tabindex: '0'}, h('code', {text: b.text}));
+      e = b.lang ? h('div', null, h('div', {cls: 'md-lang', text: b.lang}), pre) : pre;
     } else if (b.t === 'quote') {
       e = h('blockquote');
       mdBlocks(e, b.blocks);

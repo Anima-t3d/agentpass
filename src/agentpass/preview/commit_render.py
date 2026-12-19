@@ -228,6 +228,10 @@ async def render_commit_files(
         not default_branch and branch in _DEFAULT_BRANCHES
     ):
         warnings.append("Commits directly to the default branch")
+    if lookups is not None and tip is None:
+        warnings.append(
+            "The branch tip could not be read: the commit is refused if it is not the base commit"
+        )
     if tip is not None and tip != base:
         warnings.append("The branch has moved since the agent read it: the commit will be refused")
 

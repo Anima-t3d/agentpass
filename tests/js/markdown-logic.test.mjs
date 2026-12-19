@@ -104,3 +104,10 @@ test('nesting stops at a fixed depth instead of recursing without end', () => {
   assert.ok(depth <= md.MAX_DEPTH, `depth ${depth}`);
   assert.ok(JSON.stringify(blocks).includes('bottom'));
 });
+
+test('nothing in a fence line or a link target is dropped', () => {
+  assert.deepEqual(md.parse('```js  rm -rf / hidden\nx\n```'),
+    [{t: 'code', lang: 'js  rm -rf / hidden', text: 'x'}]);
+  assert.deepEqual(md.parseInline('[a](https://x.test "and this title")'),
+    [{t: 'link', c: [{t: 'text', v: 'a'}], href: 'https://x.test "and this title"'}]);
+});

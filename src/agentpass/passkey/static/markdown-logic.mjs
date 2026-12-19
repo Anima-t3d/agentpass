@@ -5,14 +5,14 @@
 // stays visible text. Images are never loaded and links are not followed: the page shows the
 // link text with its target, so an approver sees where it points without leaving the request.
 //
-// Blocks: {t:'h', level, inl} {t:'p', inl} {t:'code', lang, text} {t:'quote', blocks} {t:'hr'}
+// Blocks: {t:'h', level, inl} {t:'p', inl} {t:'code', lang (the whole info line), text} {t:'quote', blocks} {t:'hr'}
 //   {t:'ul'|'ol', start, items:[{check: null|true|false, blocks}]} {t:'table', head, rows}
 // Inline: {t:'text', v} {t:'code', v} {t:'strong'|'em'|'del', c} {t:'link', c, href}
 //   {t:'img', alt, href} {t:'br'}
 
 export const MAX_DEPTH = 8;
 
-const FENCE = /^ {0,3}(\x60{3,}|~{3,})\s*([^\x60\s]*)[^\x60]*$/;
+const FENCE = /^ {0,3}(\x60{3,}|~{3,})\s*([^\x60]*?)\s*$/;
 const HEADING = /^ {0,3}(#{1,6})(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*$/;
 const RULE = /^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$/;
 const QUOTE = /^ {0,3}> ?/;
@@ -223,7 +223,7 @@ function bracketLink(s, i) {
   if (close === -1 || s[close + 1] !== '(') return null;
   const end = s.indexOf(')', close + 2);
   if (end === -1) return null;
-  const target = s.slice(close + 2, end).trim().split(/\s+/)[0] || '';
+  const target = s.slice(close + 2, end).trim();
   return [s.slice(i + 1, close), target, end + 1];
 }
 

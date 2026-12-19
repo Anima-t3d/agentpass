@@ -148,6 +148,13 @@ async def commit_files(call: GitHubCall, args: dict[str, Any]) -> dict[str, Any]
     base, message = args["base_sha"], args["message"]
     root = f"/repos/{owner}/{repo}/git"
 
+    # The branch must point at base now. The ref update below refuses only a non-fast-forward,
+    # so a base that descends from the tip would otherwise bring in commits nobody approved.
+    status, ref = await call("GET", f"{root}/ref/heads/{branch}")
+    tip = (ref.get("object") or {}).get("sha") if status == 200 and isinstance(ref, dict) else None
+    if tip != base:
+        raise _fail("branch moved since approval (or does not exist); read the tip again and retry")
+
     status, commit = await call("GET", f"{root}/commits/{base}")
     if status == 404:
         raise _fail("base commit not found; read the branch tip with gh_get_branch and retry")

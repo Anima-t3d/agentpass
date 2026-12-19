@@ -145,3 +145,9 @@ async def test_a_code_file_gets_no_formatted_section():
         {REPO: {"default_branch": "main"}},
     )
     assert all(s.kind != "markdown" for s in p.sections)
+
+
+def test_a_code_block_shows_its_whole_info_line():
+    from agentpass.passkey.assets import APP_CSS, APP_JS
+
+    assert "h('div', {cls: 'md-lang', text: b.lang})" in APP_JS and ".md-lang{" in APP_CSS
