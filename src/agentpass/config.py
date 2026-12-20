@@ -281,7 +281,7 @@ PREVIEW_RENDERER_PARAMS: dict[str, dict[str, str]] = {
     },
 }
 PREVIEW_ON_ERROR = ("unavailable", "omit")
-PREVIEW_FIELD_FORMATS = ("text", "markdown")
+PREVIEW_FIELD_FORMATS = ("text", "markdown", "block")
 PREVIEW_COMPARISONS = ("equals", "in", "not_in", "endswith_not")
 PREVIEW_MAX_LOOKUPS = 5
 PREVIEW_MAX_FIELDS = 50
@@ -308,7 +308,9 @@ class PreviewLookup:
 class PreviewField:
     label: str
     value: str  # template over args and lookup results
-    format: str = "text"  # one of PREVIEW_FIELD_FORMATS; markdown: its own formatted section
+    # one of PREVIEW_FIELD_FORMATS: text is a Details row; markdown its own formatted section;
+    # block its own section of plain text with its lines kept (e.g. a commit message)
+    format: str = "text"
 
 
 @dataclass

@@ -301,13 +301,15 @@ class PreviewService:
     ) -> Preview | Unavailable:
         ctx = _Context(values, spec.max_chars, times, frozenset(lk.id for lk in spec.lookups))
         rows = []
-        formatted: list[Section] = []  # format: markdown fields, each its own section
+        formatted: list[Section] = []  # markdown and block fields, each its own section
         for f in spec.fields:
             label, value = ctx.render(f.label), ctx.render(f.value)
             if label is None or value is None:
                 continue
             if f.format == "markdown":
                 formatted.append(Section("markdown", label, value))
+            elif f.format == "block":
+                formatted.append(Section("text", label, value))
             else:
                 rows.append([label, value])
         if spec.fields and not rows and not formatted:
