@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 
 from agentpass.config import PreviewSpec, PreviewWarning, ToolDefinition
 from agentpass.preview.automation_render import render_automation
+from agentpass.preview.commit_render import render_commit_files
 from agentpass.preview.diff_render import render_diff
 from agentpass.preview.email_render import render_email
 from agentpass.preview.model import LookupNote, Preview, Section, Unavailable
@@ -37,7 +38,7 @@ DEFAULT_MAX_BYTES = 64 * 1024  # serialized preview
 SUMMARY_LIMIT = 300
 LOOKUP_MAX_BYTES = 256 * 1024
 IMPLEMENTED_RENDERERS = frozenset(
-    {"template", "entity_state", "email", "diff", "resource_summary", "automation"}
+    {"template", "entity_state", "email", "diff", "resource_summary", "automation", "commit_files"}
 )
 
 _REF_RE = re.compile(r"\{(\w+)((?:\.[\w-]+)*)\}")
@@ -197,6 +198,17 @@ class PreviewService:
         if spec.renderer not in IMPLEMENTED_RENDERERS:
             return Unavailable("renderer not available", _now())
         values: dict[str, Any] = dict(self._registry.apply_defaults(definition.name, args))
+        if spec.renderer == "commit_files":
+            # Its lookups depend on the files and on each other, so the renderer makes them
+            preview = await render_commit_files(
+                self._services.get(definition.service_name),
+                values,
+                params=spec.params,
+                max_chars=spec.max_chars,
+                built_at=_now(),
+                budget=self._timeout * 0.75,
+            )
+            return self._fit(preview).seal()
         notes, failure = await self._run_lookups(definition, spec, values)
         if failure is not None:
             return Unavailable(failure, _now())
@@ -289,11 +301,16 @@ class PreviewService:
     ) -> Preview | Unavailable:
         ctx = _Context(values, spec.max_chars, times, frozenset(lk.id for lk in spec.lookups))
         rows = []
+        formatted: list[Section] = []  # format: markdown fields, each its own section
         for f in spec.fields:
             label, value = ctx.render(f.label), ctx.render(f.value)
-            if label is not None and value is not None:
+            if label is None or value is None:
+                continue
+            if f.format == "markdown":
+                formatted.append(Section("markdown", label, value))
+            else:
                 rows.append([label, value])
-        if spec.fields and not rows:
+        if spec.fields and not rows and not formatted:
             return Unavailable("no fields could be rendered", _now())
         title = (ctx.render(spec.title) if spec.title else None) or definition.name
         summary = (ctx.render(spec.summary) if spec.summary else None) or title
@@ -303,7 +320,7 @@ class PreviewService:
             title=title,
             summary=summary,
             built_at=_now(),
-            sections=[Section("kv", "Details", rows)] if rows else [],
+            sections=([Section("kv", "Details", rows)] if rows else []) + formatted,
             warnings=[
                 ctx.render(w.text) or w.text for w in spec.warnings if _warning_fires(w, ctx)
             ],

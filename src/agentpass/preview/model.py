@@ -12,9 +12,9 @@ from dataclasses import asdict, dataclass, field
 from typing import Any, Literal
 
 PREVIEW_VERSION = 1
-SECTION_KINDS = ("kv", "text", "diff", "list", "table")
+SECTION_KINDS = ("kv", "text", "diff", "list", "table", "markdown")
 
-SectionKind = Literal["kv", "text", "diff", "list", "table"]
+SectionKind = Literal["kv", "text", "diff", "list", "table", "markdown"]
 
 
 @dataclass
@@ -22,7 +22,8 @@ class Section:
     """One block of a preview. ``data`` depends on ``kind`` and holds plain strings.
 
     ``kv``: list of ``[label, value]``; ``text`` and ``diff``: a string; ``list``: list of
-    strings; ``table``: list of rows (lists of strings).
+    strings; ``table``: list of rows (lists of strings); ``markdown``: the Markdown source as a
+    string, which the page formats (never as HTML) and can show raw.
     """
 
     kind: SectionKind

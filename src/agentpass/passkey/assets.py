@@ -6,7 +6,20 @@ agent or a device wrote can become markup. The CSP forbids inline styles, so sty
 by class only.
 """
 
+import re
+from pathlib import Path
+
 from agentpass.passkey import pwa_assets, pwa_views
+
+# Tested on its own by node:test (tests/js/markdown-logic.test.mjs); inlined here without its
+# `export` keywords, inside a function so its helper names stay out of the page's scope.
+MARKDOWN_LOGIC_PATH = Path(__file__).parent / "static" / "markdown-logic.mjs"
+MARKDOWN_JS = (
+    "\n/* ---- Markdown for previews (static/markdown-logic.mjs) ---- */\n"
+    "const md = (() => {\n"
+    + re.sub(r"^export ", "", MARKDOWN_LOGIC_PATH.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    + "\nreturn {parse, parseInline};\n})();\n"
+)
 
 _HEAD = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
@@ -218,6 +231,29 @@ ul,ol{padding:0;list-style:none}
 .diff .add{background:var(--add-bg);color:var(--add-text)}
 .diff .del{background:var(--del-bg);color:var(--del-text)}
 .diff .hunk{color:var(--muted);font-style:italic}
+.md{max-height:28rem;overflow:auto;background:var(--surface);border:1px solid var(--border);
+  border-radius:var(--r-sm);padding:var(--s3) var(--s4);overflow-wrap:anywhere;line-height:1.55}
+.md>*+*,.md li>*+*,.md blockquote>*+*{margin-top:var(--s3)}
+.md .md-h{font-weight:700;line-height:1.3}
+.md .md-h1{font-size:var(--fs-xl)}.md .md-h2{font-size:var(--fs-lg)}
+.md .md-h3,.md .md-h4,.md .md-h5,.md .md-h6{font-size:var(--fs-md)}
+.md ul{list-style:disc;padding-left:1.4rem}.md ol{list-style:decimal;padding-left:1.6rem}
+.md li+li{margin-top:var(--s1)}
+.md li.task{list-style:none;margin-left:-1.4rem}
+.md .box{font-family:var(--mono);margin-right:var(--s2)}
+.md blockquote{border-left:3px solid var(--border-strong);padding-left:var(--s3);color:var(--muted)}
+.md code{font:400 .92em var(--mono);background:var(--surface-2);border-radius:4px;padding:0 .25em}
+.md pre{font:400 var(--fs-sm)/1.5 var(--mono);white-space:pre-wrap;background:var(--surface-2);
+  border-radius:var(--r-sm);padding:var(--s3);overflow:auto}
+.md pre code{background:none;padding:0}
+.md-lang{font:400 var(--fs-sm)/1.5 var(--mono);color:var(--muted);overflow-wrap:anywhere;}
+.md hr{border:0;border-top:1px solid var(--border)}
+.md .md-url,.md .md-img{font-family:var(--mono);font-size:var(--fs-sm);color:var(--muted)}
+.md table{border-collapse:collapse;font-size:var(--fs-sm);}
+.md th,.md td{border:1px solid var(--border);padding:var(--s1) var(--s2);text-align:left;
+  vertical-align:top}
+.md-bar{display:flex;justify-content:flex-end;margin-bottom:var(--s2)}
+.md-bar .btn{min-height:36px;padding:var(--s1) var(--s3);font-size:var(--fs-sm)}
 .items li{padding:var(--s1) 0;border-bottom:1px solid var(--border)}
 .items li:last-child{border-bottom:0}
 .table-scroll{overflow-x:auto;max-width:100%}
@@ -498,6 +534,8 @@ function drawSection(sec) {
       pre.append(h('span', {cls: 'l ' + kind, text: line || ' '}));
     }
     box.append(pre);
+  } else if (sec.kind === 'markdown') {
+    box.append(...drawMarkdown(String(data), sec.label));
   } else if (sec.kind === 'list') {
     const ul = h('ul', {cls: 'items'});
     for (const item of data) ul.append(h('li', {text: item}));
@@ -515,6 +553,84 @@ function drawSection(sec) {
     box.append(h('pre', {cls: 'text', tabindex: '0', text: String(data)}));
   }
   return box;
+}
+
+/* Markdown from md.parse(): elements and text nodes only, so nothing in it becomes markup.
+   Links are not followed from an approval page: the text is shown with its target beside it. */
+function mdInline(parent, nodes) {
+  for (const n of nodes) {
+    if (n.t === 'text') parent.append(document.createTextNode(n.v));
+    else if (n.t === 'br') parent.append(h('br'));
+    else if (n.t === 'code') parent.append(h('code', {text: n.v}));
+    else if (n.t === 'strong' || n.t === 'em' || n.t === 'del') {
+      const e = h(n.t === 'strong' ? 'strong' : n.t === 'em' ? 'em' : 'del');
+      mdInline(e, n.c);
+      parent.append(e);
+    } else if (n.t === 'link') {
+      const e = h('span', {cls: 'md-link'});
+      mdInline(e, n.c);
+      parent.append(e, h('span', {cls: 'md-url', text: ' <' + n.href + '>'}));
+    } else if (n.t === 'img') {
+      parent.append(h('span', {cls: 'md-img', text: '[image: ' + (n.alt || 'no description') + '] <' + n.href + '>'}));
+    }
+  }
+}
+function mdBlocks(parent, blocks) {
+  for (const b of blocks) {
+    let e;
+    if (b.t === 'h') {
+      e = h('p', {cls: 'md-h md-h' + b.level, role: 'heading', 'aria-level': String(Math.min(6, b.level + 4))});
+      mdInline(e, b.inl);
+    } else if (b.t === 'p') {
+      e = h('p');
+      mdInline(e, b.inl);
+    } else if (b.t === 'code') {
+      const pre = h('pre', {tabindex: '0'}, h('code', {text: b.text}));
+      e = b.lang ? h('div', null, h('div', {cls: 'md-lang', text: b.lang}), pre) : pre;
+    } else if (b.t === 'quote') {
+      e = h('blockquote');
+      mdBlocks(e, b.blocks);
+    } else if (b.t === 'hr') {
+      e = h('hr');
+    } else if (b.t === 'ul' || b.t === 'ol') {
+      e = h(b.t, b.t === 'ol' && b.start !== 1 ? {start: String(b.start)} : null);
+      for (const item of b.items) {
+        const li = h('li', item.check === null ? null : {cls: 'task'});
+        if (item.check !== null) {
+          li.append(h('span', {cls: 'box', role: 'img', 'aria-label': item.check ? 'done' : 'not done',
+            text: item.check ? '[x]' : '[ ]'}));
+        }
+        mdBlocks(li, item.blocks);
+        e.append(li);
+      }
+    } else if (b.t === 'table') {
+      const head = h('tr');
+      for (const cell of b.head) { const th = h('th'); mdInline(th, cell); head.append(th); }
+      const body = h('tbody');
+      for (const row of b.rows) {
+        const tr = h('tr');
+        for (const cell of row) { const td = h('td'); mdInline(td, cell); tr.append(td); }
+        body.append(tr);
+      }
+      e = h('div', {cls: 'table-scroll', tabindex: '0', role: 'region', 'aria-label': 'Table'},
+        h('table', null, h('thead', null, head), body));
+    }
+    if (e) parent.append(e);
+  }
+}
+function drawMarkdown(src, label) {
+  const formatted = h('div', {cls: 'md', tabindex: '0', role: 'region', 'aria-label': label + ', formatted'});
+  mdBlocks(formatted, md.parse(src));
+  const raw = h('pre', {cls: 'text', tabindex: '0', 'aria-label': label + ', raw text', text: src, hidden: true});
+  const toggle = h('button', {cls: 'btn btn-quiet', type: 'button', 'aria-pressed': 'false', text: 'Show raw text'});
+  toggle.addEventListener('click', () => {
+    const showRaw = raw.hidden;
+    raw.hidden = !showRaw;
+    formatted.hidden = showRaw;
+    toggle.setAttribute('aria-pressed', String(showRaw));
+    toggle.textContent = showRaw ? 'Show formatted' : 'Show raw text';
+  });
+  return [h('div', {cls: 'md-bar'}, toggle), formatted, raw];
 }
 
 function drawPreview(p, card) {
@@ -948,6 +1064,7 @@ session().then(() => {
   } else { banner(true); render(); }
 });
 """
+    + MARKDOWN_JS
     + pwa_assets.SHELL_JS
     + pwa_views.VIEWS_JS
 )

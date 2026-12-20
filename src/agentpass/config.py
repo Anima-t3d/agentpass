@@ -263,15 +263,25 @@ PREVIEW_RENDERERS = (
     "entity_state",
     "resource_summary",
     "automation",
+    "commit_files",
 )
+# Tools whose execution is built into the gateway instead of one YAML request (several calls)
+BUILTIN_TOOLS = ("github_commit_files",)
 # Parameters a built-in renderer accepts next to the common keys, and the kind of value
 PREVIEW_RENDERER_PARAMS: dict[str, dict[str, str]] = {
     "entity_state": {"entity": "str"},
     "email": {"internal_domains": "domains", "telegram": "telegram"},
     "diff": {"max_bytes": "int", "max_lines": "int", "max_diff_chars": "int"},
     "automation": {"max_lines": "int", "max_diff_chars": "int"},
+    "commit_files": {
+        "max_bytes": "int",
+        "max_lines": "int",
+        "max_diff_chars": "int",
+        "max_diffs": "int",
+    },
 }
 PREVIEW_ON_ERROR = ("unavailable", "omit")
+PREVIEW_FIELD_FORMATS = ("text", "markdown")
 PREVIEW_COMPARISONS = ("equals", "in", "not_in", "endswith_not")
 PREVIEW_MAX_LOOKUPS = 5
 PREVIEW_MAX_FIELDS = 50
@@ -298,6 +308,7 @@ class PreviewLookup:
 class PreviewField:
     label: str
     value: str  # template over args and lookup results
+    format: str = "text"  # one of PREVIEW_FIELD_FORMATS; markdown: its own formatted section
 
 
 @dataclass
@@ -341,6 +352,7 @@ class ToolDefinition:
     remember: str = "args"  # what "Allow always, exact" matches: args (all) | signature
     preview: PreviewSpec | None = None
     remember_resource: RememberResource | None = None  # adds "Allow always: this <label>"
+    builtin: str | None = None  # one of BUILTIN_TOOLS, run by the service instead of `request`
 
 
 @dataclass
@@ -1316,10 +1328,18 @@ def _parse_preview(where: str, data: Any, args: dict[str, ArgDefinition]) -> Pre
     fields: list[PreviewField] = []
     for i, raw in enumerate(fields_raw):
         fw = f"{where} field #{i + 1}"
-        if not isinstance(raw, dict) or set(raw) != {"label", "value"}:
-            raise ConfigError(f"{fw}: must be a mapping with label and value")
+        if not isinstance(raw, dict) or not {"label", "value"} <= set(raw) <= {
+            "label",
+            "value",
+            "format",
+        }:
+            raise ConfigError(f"{fw}: must be a mapping with label, value and optional format")
+        fmt = raw.get("format", "text")
+        if fmt not in PREVIEW_FIELD_FORMATS:
+            raise ConfigError(f"{fw}: format must be one of {PREVIEW_FIELD_FORMATS}")
         label = _preview_template(f"{fw} label", raw["label"], roots)
-        fields.append(PreviewField(label, _preview_template(f"{fw} value", raw["value"], roots)))
+        value = _preview_template(f"{fw} value", raw["value"], roots)
+        fields.append(PreviewField(label, value, fmt))
     if renderer == "template" and not fields:
         raise ConfigError(f"{where}: the template renderer needs at least one field")
 
@@ -1363,6 +1383,13 @@ def _parse_tool(tool_name: str, data: dict, service_name: str) -> ToolDefinition
             raise ConfigError(f"{where}: signature references undeclared arg {ref!r}")
         if not args[ref].signature:
             raise ConfigError(f"{where}: arg {ref!r} is exempt from the signature")
+
+    builtin = data.get("builtin")
+    if builtin is not None:
+        if builtin not in BUILTIN_TOOLS:
+            raise ConfigError(f"{where}: unknown builtin {builtin!r} (one of {BUILTIN_TOOLS})")
+        if data.get("request") is not None:
+            raise ConfigError(f"{where}: builtin and request are mutually exclusive")
 
     request: RequestDefinition | None = None
     req_raw = data.get("request")
@@ -1463,6 +1490,7 @@ def _parse_tool(tool_name: str, data: dict, service_name: str) -> ToolDefinition
         remember=remember,
         preview=preview,
         remember_resource=remember_resource,
+        builtin=builtin,
     )
 
 

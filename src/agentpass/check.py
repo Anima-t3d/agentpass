@@ -64,6 +64,7 @@ TOOL_KEYS = {
     "risk",
     "remember",
     "remember_resource",
+    "builtin",
     "preview",
 }
 
