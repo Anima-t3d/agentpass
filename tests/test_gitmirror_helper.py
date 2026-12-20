@@ -279,13 +279,18 @@ def test_closed_peer_does_not_hang(env):
 
 
 def test_timeout_with_unwritable_peer_exits_quietly(env):
+    import errno
     import socket
 
     client, server = socket.socketpair()
     with server:
         client.close()
         f = server.makefile("rwb", buffering=0)
-        server.shutdown(socket.SHUT_RDWR)
+        try:
+            server.shutdown(socket.SHUT_RDWR)
+        except OSError as e:  # macOS refuses to shut down a socket whose peer is gone
+            if e.errno != errno.ENOTCONN:
+                raise
         serve(f, f, env["settings"], env["allow"], env["root"], read_timeout_s=0.2)
 
 
