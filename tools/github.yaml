@@ -518,6 +518,7 @@ tools:
       commit_title: { type: string, max_length: 256, signature: false }
       commit_message: { type: text, max_length: 65536, signature: false }
     preview:
+      max_chars: 20000  # the squash commit message is shown whole
       lookups:
         - { id: current, path: "/repos/{owner}/{repo}/pulls/{number}", on_error: omit }
       title: "Merge pull request #{number} into {current.base.ref} in {owner}/{repo}"
@@ -531,6 +532,7 @@ tools:
         - { label: "Changes", value: "{current.commits} commits, {current.changed_files} files, +{current.additions} / -{current.deletions}" }
         - { label: "Merge method", value: "{merge_method}" }
         - { label: "Commit title", value: "{commit_title}" }
+        - { label: "Commit message", value: "{commit_message}", format: block }
       warnings:
         - { when: { value: "{current.mergeable_state}", equals: "dirty" }, text: "GitHub reports conflicts with the base branch" }
         - { when: { value: "{current.mergeable_state}", equals: "blocked" }, text: "Branch protection blocks this merge (checks or reviews)" }

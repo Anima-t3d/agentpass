@@ -151,3 +151,33 @@ def test_a_code_block_shows_its_whole_info_line():
     from agentpass.passkey.assets import APP_CSS, APP_JS
 
     assert "h('div', {cls: 'md-lang', text: b.lang})" in APP_JS and ".md-lang{" in APP_CSS
+
+
+def test_a_field_may_ask_for_a_text_block(tmp_path):
+    [tool] = _tools(tmp_path, "        - { label: Body, value: '{body}', format: block }\n")
+    assert [f.format for f in tool.preview.fields] == ["block"]
+
+
+async def test_a_squash_merge_shows_the_whole_commit_message_with_its_lines():
+    message = "Stickers and voices\n\n* unseen-first reveal\n* neural voices"
+    p = await build(
+        "github",
+        "github",
+        "gh_merge_pull_request",
+        {"owner": "o", "repo": "r", "number": 11, "sha": "a" * 40, "merge_method": "squash",
+         "commit_title": "feat: stickers (#11)", "commit_message": message},
+    )  # fmt: skip
+    assert section(p, "Commit message").kind == "text"
+    assert section(p, "Commit message").data == message
+
+
+async def test_a_long_squash_message_is_not_cut():
+    message = "\n".join(f"* change {i:04}" for i in range(600))  # ~8 KB
+    p = await build(
+        "github",
+        "github",
+        "gh_merge_pull_request",
+        {"owner": "o", "repo": "r", "number": 11, "sha": "a" * 40, "merge_method": "squash",
+         "commit_title": "feat: x (#11)", "commit_message": message},
+    )  # fmt: skip
+    assert section(p, "Commit message").data == message
